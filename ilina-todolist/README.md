@@ -1,4 +1,4 @@
-# list 插件
+# ilina-todolist 插件
 
 待办列表：`Project → Event → SubEvent` 三层级，独立事件区收纳不属于任何项目的事件。
 数据经 FovesConfig 持久化到 `savedata.json`（读 `readonly()`，写在 `with` 块内自动落盘）。
@@ -105,15 +105,15 @@ GET 参数走 query；写操作 body 为 JSON（模型见 `http_body.py`）；�
 
 ```bash
 # 新建独立事件
-curl -X POST http://127.0.0.1:23535/events/event \
+curl -X POST http://127.0.0.1:7326/events/event \
   -H "Content-Type: application/json" \
   -d '{"name": "缴房租", "deadline": 1789000000, "urgency": 0.7}'
 
 # 列出独立区未完成事件
-curl "http://127.0.0.1:23535/events/list"
+curl "http://127.0.0.1:7326/events/list"
 
 # 完成事件（toggle 并入 PATCH）
-curl -X PATCH http://127.0.0.1:23535/events/event/<uuid> \
+curl -X PATCH http://127.0.0.1:7326/events/event/<uuid> \
   -H "Content-Type: application/json" -d '{"is_finished": true}'
 ```
 
@@ -121,7 +121,7 @@ curl -X PATCH http://127.0.0.1:23535/events/event/<uuid> \
 
 静态资源约定（宿主已实装）：
 
-- `plugins/list/static/*` → `/list/static/*`
+- `plugins/ilina-todolist/static/*` → `/ilina-todolist/static/*`
 - 工作区根 `assets/*` → `/assets/*`（公共资源，sashimi-ui 已部署于 `assets/sashimi/css/`）
 
 页面引入 sashimi 顺序：`default.theme.css` → `baseline.css` → `bundle.css`（或按需引组件分文件）。颜色一律使用 `--sui-*` token。

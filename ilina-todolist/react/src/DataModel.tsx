@@ -1,4 +1,4 @@
-// 数据模型：与后端 plugins/list/datamodel.py 及 HTTP API 响应一一对应
+// 数据模型：与后端 plugins/ilina-todolist/datamodel.py 及 HTTP API 响应一一对应
 // 层级：Project → Event → SubEvent
 
 export type SubEventData = {

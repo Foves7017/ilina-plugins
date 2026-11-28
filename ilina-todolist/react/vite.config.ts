@@ -7,11 +7,11 @@ export default defineConfig({
   build: {
     outDir: '../static',
   },
-  base: '/list/static/',
+  base: '/ilina-todolist/static/',
   server: {
     proxy: {
       '/events': {
-        target: 'http://127.0.0.1:23535',
+        target: 'http://127.0.0.1:7326',
         changeOrigin: true,
       },
     },

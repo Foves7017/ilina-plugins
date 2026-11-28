@@ -1,11 +1,11 @@
-# list 插件：待办列表（项目 / 事件 / 子任务 三层级），数据经 FovesConfig 落盘 savedata.json
+# ilina-todolist 插件：待办列表（项目 / 事件 / 子任务 三层级），数据经 FovesConfig 落盘 list.json
 import re
 from uuid import UUID
 from typing import Final
 
 from FovesConfig import ConfigLoader
 
-from plugin_base import Plugin, PageData, Methods
+from plugin_base import Plugin, PageData, Entry, Methods
 from mcp_hub import mcp
 
 from .datamodel import *
@@ -30,6 +30,17 @@ class Index(Plugin):
     - 读写均经由 ConfigLoader：读用 readonly()，写在 with 块内进行、退出自动落盘
     - 所有定位均使用 uuid；目标不存在时抛 KeyError（由 MCP 层转为工具错误）
     """
+
+    # 首页入口卡片。不写就不出现在首页——这里写了，所以首页会多一张「待办事件」
+    entries = [
+        Entry(
+            title='待办事件',
+            description='项目 / 事件 / 子任务 三层级的待办列表',
+            tag='list',
+            order=10,
+            path='/events',
+        ),
+    ]
 
     def __init__(self) -> None:
         super().__init__()
