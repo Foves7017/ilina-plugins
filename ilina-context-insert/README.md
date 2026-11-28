@@ -10,7 +10,7 @@
 
 ## 前提
 
-三样都不能少，少一样工具就是坏的：
+前三样缺一样，工具就是坏的；第四样缺了工具仍能送信，但收件人看不出是谁递的：
 
 1. **dsh 侧插件已加载**：profile 的 `dsh.profile.bundles` 里要有 `dsh-plugin-ilina-context-insert`
    （只装进 `node_modules` 不算）。
@@ -19,6 +19,9 @@
    `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment`
    —— 不走 `os.environ`，因为 dsh 启动子进程时会过滤环境，实测那边读不到。
 3. **dsh 正在运行**。
+4. **`dsh-plugin-mcp-session-meta` 已加载，且它的 `urls` 覆盖本工程的 MCP 端点**
+   （默认配置是 `http://127.0.0.1:23535/mcp`）。它把调用方会话 id 补进 JSON-RPC 的
+   `params._meta`，本插件据此加「来自 … 的消息」前缀。缺了它，前缀消失，其余照常。
 
 ## 文件
 
@@ -41,7 +44,7 @@ send_message_to_dsh_session(
 | 参数 | 说明 |
 |---|---|
 | `session_id` | 目标会话 id，形如 `session-e567970a-d033-4c08-8667-d74cfb7e7a6d`。**必须带 `session-` 前缀**，裸 UUID 返回 404。子 agent 会话不接受外部注入，已归档的会话会被拒。会话 id 可以从 dsh 的会话列表或 `~/.dsh/sessions/` 下的目录名里取 |
-| `content` | 正文。对方模型读到的就是这个，逐字不改；空内容会被拒 |
+| `content` | 正文。本插件不改写它，只在它前面另起一行加上来源前缀；空内容会被拒 |
 | `title` | 可选的一行标题（≤200 字符），是正文上方的横幅，也是聊天里折叠行的摘要。留空则用 dsh 的默认前缀「来自外部的上下文」 |
 | `wake` | `True`（默认）：消息进 inbox，目标会话**立刻开始新一轮回复**，界面标「这条触发了本轮」。`False`：只写进历史、不叫醒，等它下次说话时自然读到 |
 
@@ -69,6 +72,27 @@ send_message_to_dsh_session(
 
 基础设施问题（找不到端口、token 没设、连不上）**抛 `RuntimeError`**，不返回 `ok: false`——
 这几种情况重试参数没有意义，得人去处理。
+
+## 消息前缀
+
+投出去的正文长这样：
+
+```text
+来自 session-833a5fef-9a8a-4353-9dff-3cc7d8d0a289 的消息：
+<你写的 content>
+```
+
+会话 id 取自本次 MCP 请求的 `params._meta`：优先 `ai.deepseek.dsh/session_id`，回退
+`session_id`。两个键都由 `dsh-plugin-mcp-session-meta` 写入——它包的是全局 `fetch`，
+只在 `tools/execute` 期间、发往 `urls` 里配的端点的 POST 上补键。
+
+拿不到身份时（插件没装 / `urls` 没匹配上 / 从 Python 里直接调这个类），**前缀缺失但消息照发**，
+日志里留一次 warning。这样「送不到」和「不知道是谁送的」是两件不同的事，不会互相掩盖。
+
+`title` 与前缀不冲突：DSH 侧拼出来是 `title\n来自 … 的消息：\n正文`，第一行仍是 title。
+
+反过来，**收到消息的一方也能从这一行里读到对方的会话 id，用同一个工具回过去**——回信和追问
+都走这条路，不需要另找通道。
 
 ## 端口为什么要自己找
 

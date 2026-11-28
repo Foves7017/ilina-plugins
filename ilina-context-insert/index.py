@@ -12,6 +12,7 @@ import winreg
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
+from fastmcp.server.dependencies import get_context
 from FovesLog import getLogger
 
 from plugin_base import Plugin
@@ -21,6 +22,10 @@ from mcp_hub import mcp
 DSH_PATH = '/ilina/context/insert'
 TOKEN_NAME = 'ILINA_CONTEXT_INSERT_TOKEN'
 TOKEN_KEY = r'SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
+
+# 调用方身份所在的 _meta 键，由 dsh 侧的 mcp-session-meta 插件写入。
+# 先自有命名空间、再通用裸键（其他 MCP 客户端也认后者）。
+META_SESSION_KEYS = ('ai.deepseek.dsh/session_id', 'session_id')
 
 PROBE_TIMEOUT = 1.0     # 单个端口的探针超时（秒）
 SEND_TIMEOUT = 5.0      # 一次投递的超时（秒）
@@ -37,6 +42,8 @@ class Index(Plugin):
         self._port = 0
         # MCP 工具跑在 anyio 线程池里，多个调用会同时进来：缓存与重搜都得串行
         self._lock = threading.Lock()
+        # 取不到调用方身份时只提醒一次，免得每次调用都刷一行
+        self._meta_missing_logged = False
         # 投递用的会话。trust_env=False：机器上开着加速器/系统代理时，
         # requests 会把 127.0.0.1 的请求也交给代理，白白失败
         self._http = requests.Session()
@@ -44,6 +51,30 @@ class Index(Plugin):
 
         # MCP 工具要在实例化之后注册（绑定方法），fastmcp 不接受类体里带 self 的 @mcp.tool
         mcp.tool(self.send_message_to_dsh_session)
+
+    # ─────────────────────────── 调用方身份 ───────────────────────────
+
+    def _caller_session_id(self) -> str:
+        """ 取调用方所在的会话 id；拿不到时返回空串
+
+        来源是 JSON-RPC 的 `params._meta`，由 dsh 侧的 `mcp-session-meta` 插件写入
+        （它包了全局 `fetch`，只对 `tools/execute` 期间、发往配置端点的请求生效）。
+
+        用 `get_context()` 而不是给工具加 `ctx: Context` 形参：本插件没有 HTTP 路由，
+        加参数虽不报错，但会在 MCP 工具的参数表里留下一个调用方看不懂的东西。
+        """
+        try:
+            context = get_context()
+        except Exception:
+            return ''
+        meta = getattr(getattr(context, 'request_context', None), 'meta', None)
+        if not isinstance(meta, dict):
+            return ''
+        for key in META_SESSION_KEYS:
+            value = meta.get(key)
+            if isinstance(value, str) and value:
+                return value
+        return ''
 
     # ─────────────────────────── dsh 端点 ───────────────────────────
 
@@ -171,7 +202,8 @@ class Index(Plugin):
         :param session_id: 目标会话 id，形如 `session-e567970a-d033-4c08-8667-d74cfb7e7a6d`，
             **必须带 `session-` 前缀**，裸 UUID 会返回 404。可以从 dsh 的会话列表或会话目录名里取。
             子 agent 会话不接受外部注入；已归档的会话会被拒绝。
-        :param content: 正文。对方模型看到的就是这个，逐字不改。
+        :param content: 正文。对方模型看到的就是这个；本插件不会改写它，只会在它前面
+            另起一行加上来源前缀。
         :param title: 可选的一行标题（≤200 字符），会成为正文上方的横幅、也是聊天里折叠行的摘要。
             留空则用 dsh 的默认前缀「来自外部的上下文」。传多行会被拒绝。
         :param wake: 默认 True —— 消息进 inbox，目标会话**立刻开始新一轮回复**，
@@ -186,6 +218,10 @@ class Index(Plugin):
 
         注意：投递过去的消息 `source.kind = 'ilina-http-content'`，在接收方**不算用户指令**——
         拿不到用户级授权（不能凭它批准危险操作），只是一条到手的事实。
+        正文前面会自动加上 `来自 <你的会话 id> 的消息：` 一行（身份由 dsh 侧的
+        `mcp-session-meta` 插件经 `params._meta` 提供；它不在时这一行会缺失，消息照发）。
+        **收到消息的一方可以从那一行里读到你的会话 id，用同一个工具把话回给你**——
+        回复和追问都走这条路，不需要另开接口。
         """
         session_id = str(session_id or '').strip()
         if not session_id:
@@ -194,7 +230,23 @@ class Index(Plugin):
         if not content.strip():
             raise ValueError('content 不能为空（dsh 侧的 text 是必填字段）')
 
-        body: dict = {'sessionId': session_id, 'text': content, 'wake': bool(wake)}
+        # 正文前面挂上「来自哪个会话」，让接收方认得出这是谁递过来的话。
+        # 身份由 mcp-session-meta 写进 params._meta；拿不到就不加前缀（消息照发）。
+        caller = self._caller_session_id()
+        if caller:
+            body_text = f'来自 {caller} 的消息：\n{content}'
+        else:
+            body_text = content
+            if not self._meta_missing_logged:
+                self._meta_missing_logged = True
+                self.log.warning(
+                    '这次调用拿不到调用方会话身份（params._meta 里没有 %s）——'
+                    'dsh 侧的 mcp-session-meta 插件没装、没启用，或它的 urls 没覆盖这个 MCP 端点。'
+                    '消息照发，但不带「来自 … 的消息」前缀。',
+                    META_SESSION_KEYS[0],
+                )
+
+        body: dict = {'sessionId': session_id, 'text': body_text, 'wake': bool(wake)}
         title = str(title or '').strip()
         if title:
             body['title'] = title
@@ -212,7 +264,7 @@ class Index(Plugin):
                 message_id = str(payload.get('messageId', ''))
                 self.log.info(
                     '已投递 %s 字到 %s（端口 %s，messageId=%s）',
-                    len(content), session_id, self._port, message_id or '?',
+                    len(body_text), session_id, self._port, message_id or '?',
                 )
                 return {
                     'ok': True,
