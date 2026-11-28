@@ -1,0 +1,34 @@
+# ── 依赖 ──
+node_modules/
+.npm-cache/
+
+# ── Python ──
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+
+# ── 构建中间物 ──
+# 插件前端统一 build 到 plugins/<插件>/static/，那才是要入库的产物（部署侧只 pull 不 build）。
+# dist/ 与 build/ 只会在误配默认 outDir 时出现，挡掉。
+dist/
+build/
+
+# ── 测试与工具 ──
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.coverage.*
+
+# ── 日志 ──
+logs/
+*.log
+
+# ── 编辑器 / 系统 ──
+.vscode/
+.idea/
+*.swp
+.DS_Store
