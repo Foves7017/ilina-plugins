@@ -2,11 +2,13 @@
 # 内存态：进度条集合存在 Index.bars 里，服务器重启即清空；未注册 MCP 工具。
 # 前端源码在 plugins/process_bar/react/，构建产物落在 plugins/process_bar/static/
 # （react/ 与 static/ 同在插件目录内，build.outDir 的相对路径 '../static' 正好指向这里）
+from pathlib import Path
+
 from pydantic import BaseModel, Field
 from fastapi import HTTPException
 from FovesLog import getLogger
 
-from utils import app_dir, JSON, HTML
+from utils import JSON, HTML
 from plugin_base import Plugin, PageData, Methods, Entry
 
 class ProcessBarData(BaseModel):
@@ -87,7 +89,7 @@ class Index(Plugin):
 
     def page_index(self) -> bytes:
         self.log.debug('请求进度条页面')
-        return (app_dir()/'plugins'/'process_bar'/'static'/'index.html').read_bytes()
+        return (Path(__file__).parent/'static'/'index.html').read_bytes()
     
     def create_bar(self, label: str) -> dict:
         """新建进度条；标签已存在时返回 409"""
