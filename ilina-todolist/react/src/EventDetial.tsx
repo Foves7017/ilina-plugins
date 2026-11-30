@@ -11,6 +11,7 @@ import {
     DialogContent,
     DialogActions,
     Switch,
+    MenuItem,
 } from '@mui/material'
 import { DatePicker } from '@mui/x-date-pickers/DatePicker'
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
@@ -18,7 +19,7 @@ import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns'
 import { zhCN } from 'date-fns/locale'
 import { useState } from 'react'
 
-import type { EventData, EventPatchBody, SubEventData } from './DataModel'
+import type { EventData, EventPatchBody, ProjectOption, SubEventData } from './DataModel'
 
 type EventDetialProps = {
     /** 模式：edit = 编辑已有事件（缺省）；add = 新建事件（隐藏子任务区，保存按钮变「添加」） */
@@ -27,16 +28,23 @@ type EventDetialProps = {
     /** 提交进行中：禁用保存/添加按钮防重复提交 */
     isPending?: boolean
     onCancel: () => void
-    /** 保存：把与 data 有差异的字段（patch，可能为空）交给父组件 */
-    onSubmit: (patch: EventPatchBody) => void
-    /** 以下子任务操作仅 edit 模式使用 */
+    /** 保存：把与 data 有差异的字段（patch，可能为空）交给父组件；
+     *  targetProject 仅当「所属项目」被改动时给出（'' = 移到独立事件区），未改动时是 undefined */
+    onSubmit: (patch: EventPatchBody, targetProject?: string) => void
+    /** 以下为编辑模式专用 */
+    /** 项目候选（传了才渲染「所属项目」下拉） */
+    projects?: ProjectOption[]
+    /** 事件当前所属项目 uuid（'' = 独立事件区，与 projects 成对使用） */
+    projectUUID?: string
+    /** 删除事件（传了才渲染「删除事件」按钮，二次确认在组件内） */
+    onDelete?: () => void
     onAddSub?: (name?: string) => void
     onToggleSub?: (sub: SubEventData) => void
     onUpdateSub?: (subUuid: string, name: string) => void
     onDeleteSub?: (subUuid: string) => void
 }
 
-export function EventDetial({ mode='edit', data, isPending=false, onCancel, onSubmit, onAddSub, onToggleSub, onUpdateSub, onDeleteSub }: EventDetialProps) {
+export function EventDetial({ mode='edit', data, isPending=false, onCancel, onSubmit, projects, projectUUID, onDelete, onAddSub, onToggleSub, onUpdateSub, onDeleteSub }: EventDetialProps) {
     // 受控状态：以传入的 data 初始化
     // （父组件渲染时用 key={event.uuid}，切换事件时整个组件重新挂载、状态重置）
     const [name, setName] = useState(data.name)
@@ -58,6 +66,10 @@ export function EventDetial({ mode='edit', data, isPending=false, onCancel, onSu
     const [subDialogOpen, setSubDialogOpen] = useState(false)
     const [editingSub, setEditingSub] = useState<SubEventData | null>(null)
     const [subName, setSubName] = useState('')
+    // 所属项目：初值 = 事件当前归属（'' = 独立事件区）；与 projectUUID 不同则保存时走 POST /events/move
+    const [targetProject, setTargetProject] = useState(projectUUID ?? '')
+    // 删除事件二次确认弹窗
+    const [confirmDelete, setConfirmDelete] = useState(false)
 
     // diff：只提交有变化的字段（后端语义：未传 = 不改）
     const patch: EventPatchBody = {}
@@ -79,6 +91,8 @@ export function EventDetial({ mode='edit', data, isPending=false, onCancel, onSu
         const seconds = Math.floor(predTimeDate.getTime() / 1000)
         if (seconds !== data.pred_time) patch.pred_time = seconds
     }
+    // 去向改动：仅编辑模式（未传 projectUUID 时永远算没改）——不动 patch，单独作为 onSubmit 的第二参
+    const projectChanged = projectUUID !== undefined && targetProject !== projectUUID
 
     const closeSubDialog = () => {
         setSubDialogOpen(false)
@@ -119,6 +133,18 @@ export function EventDetial({ mode='edit', data, isPending=false, onCancel, onSu
                         <TextField variant='standard' label='' value={name} onChange={(e) => setName(e.target.value)}/>  
                         {/* 事件描述 */}
                         <TextField label='' multiline value={description} onChange={(e) => setDescription(e.target.value)}/>
+                        {/* 所属项目（仅编辑模式：新建事件的去向由所在卡片决定） */}
+                        {mode === 'edit' && projects && <TextField
+                            select
+                            label='所属项目'
+                            value={targetProject}
+                            onChange={(e) => setTargetProject(e.target.value)}
+                            disabled={isPending}
+                            helperText={projectChanged ? '保存后移动' : undefined}
+                        >
+                            <MenuItem value=''>未分组事件</MenuItem>
+                            {projects.map((p) => <MenuItem key={p.uuid} value={p.uuid}>{p.name}</MenuItem>)}
+                        </TextField>}
                         <Divider />
                         {/* 重要性和紧急性 */}
                         <Stack direction={'row'} spacing={2} sx={{alignItems: 'center'}}>
@@ -169,10 +195,11 @@ export function EventDetial({ mode='edit', data, isPending=false, onCancel, onSu
                             ))}
                             <Button variant='outlined' sx={{ borderStyle: 'dashed' }} disabled={isPending} onClick={openCreateSub}>+ 添加子任务</Button>
                         </Stack>}
-                        {/* 保存（有主字段改动时父组件走 PATCH，没有时父组件直接关闭弹窗） */}
-                        <Stack direction={'row'} sx={{justifyContent:'end'}} spacing={2}>
+                        {/* 保存（字段改动由父组件走 PATCH；去向改动走 POST /events/move；两样都没有时父组件直接关弹窗） */}
+                        <Stack direction={'row'} sx={{ justifyContent: 'end', alignItems: 'center' }} spacing={2}>
+                            {mode === 'edit' && onDelete && <Button color='error' sx={{ mr: 'auto' }} disabled={isPending} onClick={() => setConfirmDelete(true)}>删除事件</Button>}
                             <Button onClick={onCancel}>取消</Button>
-                            <Button disabled={isPending} onClick={() => onSubmit(patch)}>{mode === 'add' ? '添加' : '保存'}</Button>
+                            <Button disabled={isPending} onClick={() => onSubmit(patch, projectChanged ? targetProject : undefined)}>{mode === 'add' ? '添加' : '保存'}</Button>
                         </Stack>
                     </Stack>
                 </CardContent>
@@ -194,6 +221,16 @@ export function EventDetial({ mode='edit', data, isPending=false, onCancel, onSu
                     {editingSub && <Button color='error' sx={{ mr: 'auto' }} disabled={isPending} onClick={removeSub}>删除</Button>}
                     <Button onClick={closeSubDialog}>取消</Button>
                     <Button disabled={isPending} onClick={submitSub}>{editingSub ? '保存' : '添加'}</Button>
+                </DialogActions>
+            </Dialog>
+            {/* 删除事件确认（不可逆：子任务一并删除） */}
+            <Dialog open={confirmDelete} onClose={() => setConfirmDelete(false)} fullWidth maxWidth='xs'>
+                <DialogContent>
+                    <Typography>确认删除这个事件？它的子任务会一并删除，且无法恢复。</Typography>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setConfirmDelete(false)}>取消</Button>
+                    <Button color='error' disabled={isPending} onClick={() => { setConfirmDelete(false); onDelete?.() }}>删除</Button>
                 </DialogActions>
             </Dialog>
         </>

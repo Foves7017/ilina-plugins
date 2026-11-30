@@ -15,7 +15,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { EventDetial } from "./EventDetial";
-import type { EventData, EventPatchBody, SubEventData } from "./DataModel";
+import type { EventData, EventPatchBody, ProjectOption, SubEventData } from "./DataModel";
 
 const timeFmt = new Intl.DateTimeFormat('zh-CN')
 
@@ -56,10 +56,12 @@ type EventListCardProps = {
     projectName?: string
     /** 手机端：表格只留「完成 / 事件 / 子任务」三列 */
     compact?: boolean
+    /** 项目候选（事件详情里「所属项目」下拉用；缺省 = 不显示该下拉） */
+    projects?: ProjectOption[]
 }
 
 // projectUUID：项目卡片传项目 uuid（「添加」→ 挂入该项目，「编辑项目」可用），未分组事件卡片传 ""（→ 独立事件区）
-export function EventListCard({ id, title, events, isAppendable=true, projectUUID, projectName, compact=false }: EventListCardProps) {
+export function EventListCard({ id, title, events, isAppendable=true, projectUUID, projectName, compact=false, projects }: EventListCardProps) {
     // 详情弹窗：当前正在查看/编辑的事件（null = 关闭）
     const [detailEvent, setDetailEvent] = useState<EventData | null>(null)
     // 添加弹窗（复用 EventDetial 的 add 模式）
@@ -70,15 +72,42 @@ export function EventListCard({ id, title, events, isAppendable=true, projectUUI
     const [confirmRemove, setConfirmRemove] = useState(false)
 
     const queryClient = useQueryClient()
-    // 保存详情：PATCH /events/event/{uuid}，成功后关弹窗并刷新所有缓存
+    // 保存详情：字段改动 → PATCH /events/event/{uuid}；所属项目改动 → POST /events/move（可能同时发生）
+    // 两者都成功才关弹窗。targetProject 为 undefined = 没改去向（'' = 移入独立事件区）
     const patchMutation = useMutation({
-        mutationFn: async ({ uuid, patch }: { uuid: string; patch: EventPatchBody }) => {
-            const res = await fetch(`/events/event/${uuid}`, {
-                method: 'PATCH',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(patch),
-            })
-            if (!res.ok) throw new Error(`保存失败：HTTP ${res.status}`)
+        mutationFn: async ({ uuid, patch, targetProject }: { uuid: string; patch: EventPatchBody; targetProject?: string }) => {
+            if (Object.keys(patch).length > 0) {
+                const res = await fetch(`/events/event/${uuid}`, {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(patch),
+                })
+                if (!res.ok) throw new Error(`保存失败：HTTP ${res.status}`)
+            }
+            if (targetProject !== undefined) {
+                // 移到独立区时省略 target_project_uuid（后端是 UUID|None，传空串会 422）
+                const res = await fetch('/events/move', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        event_uuid: uuid,
+                        ...(targetProject ? { target_project_uuid: targetProject } : {}),
+                    }),
+                })
+                if (!res.ok) throw new Error(`移动失败：HTTP ${res.status}`)
+            }
+        },
+        onSuccess: () => {
+            setDetailEvent(null)
+            queryClient.invalidateQueries()
+        },
+    })
+
+    // 删除事件：DELETE /events/event/{uuid}（子任务一并删除），成功后关弹窗并刷新
+    const deleteEventMutation = useMutation({
+        mutationFn: async ({ uuid }: { uuid: string }) => {
+            const res = await fetch(`/events/event/${uuid}`, { method: 'DELETE' })
+            if (!res.ok) throw new Error(`删除事件失败：HTTP ${res.status}`)
             return res.json()
         },
         onSuccess: () => {
@@ -339,20 +368,23 @@ export function EventListCard({ id, title, events, isAppendable=true, projectUUI
                     <EventDetial 
                         key={detailEvent.uuid}
                         data={detailEvent}
-                        isPending={patchMutation.isPending || subPending}
+                        isPending={patchMutation.isPending || deleteEventMutation.isPending || subPending}
+                        projects={projects}
+                        projectUUID={projectUUID}
+                        onDelete={() => deleteEventMutation.mutate({ uuid: detailEvent.uuid })}
                         onCancel={() => setDetailEvent(null)}
-                        onSubmit={(patch) => {
-                            // patch 为空 = 没有主字段改动（子任务是即时保存的），直接关弹窗
-                            if (Object.keys(patch).length === 0) { setDetailEvent(null); return }
-                            patchMutation.mutate({ uuid: detailEvent.uuid, patch })
+                        onSubmit={(patch, targetProject) => {
+                            // 字段与去向都没改（子任务是即时保存的）= 直接关弹窗
+                            if (Object.keys(patch).length === 0 && targetProject === undefined) { setDetailEvent(null); return }
+                            patchMutation.mutate({ uuid: detailEvent.uuid, patch, targetProject })
                         }}
                         onAddSub={(name) => addSubMutation.mutate({ uuid: detailEvent.uuid, name })}
                         onToggleSub={(sub) => toggleSubMutation.mutate({ uuid: detailEvent.uuid, subUuid: sub.uuid, isFinished: !sub.is_finished })}
                         onUpdateSub={(subUuid, name) => updateSubMutation.mutate({ uuid: detailEvent.uuid, subUuid, name })}
                         onDeleteSub={(subUuid) => deleteSubMutation.mutate({ uuid: detailEvent.uuid, subUuid })}
                     />
-                    {(patchMutation.isError || subError) && <Typography variant='body2' color='error' sx={{ px: 2, pb: 1 }}>
-                        {String(patchMutation.error ?? subError)}
+                    {(patchMutation.isError || deleteEventMutation.isError || subError) && <Typography variant='body2' color='error' sx={{ px: 2, pb: 1 }}>
+                        {String(patchMutation.error ?? deleteEventMutation.error ?? subError)}
                     </Typography>}
                 </Stack>}
             </Dialog>

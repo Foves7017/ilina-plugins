@@ -78,3 +78,16 @@ export type EventListResponse = EventData[]
 // ───── 项目列表：GET /events/projects 响应（后端 page_list_projects → list_projects） ─────
 // 返回全部项目（含各项目内的全部事件）
 export type ProjectListResponse = ProjectData[]
+
+// ───── 移动事件：POST /events/move 请求体（对应 http_body.py 的 MoveBody） ─────
+// ⚠️ 移入独立事件区时**不要传** target_project_uuid（后端是 UUID | None，传空串会 422）
+export type MoveBody = {
+    event_uuid: string
+    target_project_uuid?: string
+}
+
+// ───── 项目下拉选项（EventDetial 的「所属项目」用；uuid = '' 代表独立事件区） ─────
+export type ProjectOption = {
+    uuid: string
+    name: string
+}

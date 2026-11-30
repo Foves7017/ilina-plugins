@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { EventChart } from "./EventChart";
 import { EventListCard } from "./EventListCard";
-import type { EventData, ProjectData } from "./DataModel";
+import type { EventData, ProjectData, ProjectOption } from "./DataModel";
 import { InfoCard, ProjectCard } from "./InfoCard";
 
 async function fetchProjects(showFinished: boolean): Promise<ProjectData[]> {
@@ -51,6 +51,9 @@ export default function App() {
   // 竖排时每块都想撑满整行；并排时靠 flex 分宽度（竖排下 flex:1 会让高度被压扁，所以分开写）
   const sideCardSx = stackedTop ? { width: '100%' } : { flex: 1 }
 
+  // 事件详情「所属项目」下拉的候选（项目列表未加载时为 undefined → 详情里不显示该下拉）
+  const projectOptions: ProjectOption[] | undefined = projects.data?.map((p) => ({ uuid: p.uuid, name: p.name }))
+
   return (
     <Box sx={{ px: { xs: 1.5, sm: 2, md: 12 }, py: { xs: 2, md: 4 } }}>
       <Stack spacing={2}>
@@ -72,6 +75,7 @@ export default function App() {
           title="未分组事件"
           projectUUID=""
           compact={compactTable}
+          projects={projectOptions}
         />}
         {projects.data && projects.data.map(proj => <EventListCard
           key={proj.uuid}
@@ -81,6 +85,7 @@ export default function App() {
           projectUUID={proj.uuid}
           projectName={proj.name}
           compact={compactTable}
+          projects={projectOptions}
         />)}
       </Stack>
     </Box>
