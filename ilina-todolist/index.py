@@ -1,5 +1,6 @@
 # ilina-todolist 插件：待办列表（项目 / 事件 / 子任务 三层级），数据经 FovesConfig 落盘 list.json
 import re
+from pathlib import Path
 from uuid import UUID
 from typing import Final
 
@@ -341,7 +342,7 @@ class Index(Plugin):
     # ══════════ HTTP 页面层（薄 wrapper：body 模型 → 调用上方方法） ══════════
 
     def page_index(self) -> bytes:
-        return (app_dir()/'plugins'/'list'/'static'/'index.html').read_bytes()
+        return (Path(__file__).parent/'static'/'index.html').read_bytes()
 
     def page_quick(self, include_finished: bool = False) -> dict:
         return self.get_quick_info(include_finished)

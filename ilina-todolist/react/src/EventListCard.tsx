@@ -54,10 +54,12 @@ type EventListCardProps = {
     projectUUID: string
     /** 项目名（项目卡片传，用于「编辑项目」；未分组卡片不传） */
     projectName?: string
+    /** 手机端：表格只留「完成 / 事件 / 子任务」三列 */
+    compact?: boolean
 }
 
 // projectUUID：项目卡片传项目 uuid（「添加」→ 挂入该项目，「编辑项目」可用），未分组事件卡片传 ""（→ 独立事件区）
-export function EventListCard({ id, title, events, isAppendable=true, projectUUID, projectName }: EventListCardProps) {
+export function EventListCard({ id, title, events, isAppendable=true, projectUUID, projectName, compact=false }: EventListCardProps) {
     // 详情弹窗：当前正在查看/编辑的事件（null = 关闭）
     const [detailEvent, setDetailEvent] = useState<EventData | null>(null)
     // 添加弹窗（复用 EventDetial 的 add 模式）
@@ -272,7 +274,7 @@ export function EventListCard({ id, title, events, isAppendable=true, projectUUI
         isFinished: event.is_finished,
     }))
 
-    const columns: GridColDef[] = [
+    const fullColumns: GridColDef[] = [
       { field: 'button',      headerName: '',         flex: 0.75, align: 'center', headerAlign: 'center', filterable: false, sortable: false, disableColumnMenu: true, renderCell: params => params.row.isFinished ? null : <GridFinishButton id={params.row.id} isPending={toggleEventMutation.isPending} onToggle={toggleEvent}/>},
       { field: 'name',        headerName: '事件',     flex: 2,   },
       { field: 'description', headerName: '描述',     flex: 2,   sortable: false},
@@ -284,16 +286,23 @@ export function EventListCard({ id, title, events, isAppendable=true, projectUUI
       { field: 'urgency',     headerName: '紧急性',   flex: 0.5, align: 'center', headerAlign: 'center', filterable: false},
     ]
 
+    // 手机端只保留三列（完成 / 事件 / 子任务）——描述、三个时间、重要紧急在窄屏挤不下
+    const COMPACT_FLEX: Record<string, number> = { button: 1, name: 2, subevent: 1 }
+    const columns = compact
+        ? fullColumns.filter((col) => col.field in COMPACT_FLEX).map((col) => ({ ...col, flex: COMPACT_FLEX[col.field] }))
+        : fullColumns
+
     return (
         <Card id={id}>
             <CardContent>
                 <Stack spacing={1}>
                     {/* 标题行 */}
-                        <Typography variant="h5">{title}</Typography>
+                        <Typography variant={compact ? 'h6' : 'h5'}>{title}</Typography>
                     {/* 图表行 */}
                     <DataGrid 
                         rows={rows}
                         columns={columns}
+                        density={compact ? 'compact' : 'standard'}
                         hideFooter
                         getRowClassName={(params) => params.row.isFinished ? 'row-finished' : ''}
                         sx={{
@@ -301,6 +310,13 @@ export function EventListCard({ id, title, events, isAppendable=true, projectUUI
                             '& .MuiDataGrid-row.row-finished .MuiDataGrid-cell': {
                                 color: 'text.secondary',
                             },
+                            // 手机端：收窄单元格左右内边距，否则「完成」按钮会被挤掉
+                            ...(compact && {
+                                '& .MuiDataGrid-cell': { px: 1 },
+                                '& .MuiDataGrid-columnHeader': { px: 1 },
+                                // MUI Button 默认 min-width:64px，窄列里会撑成省略号；这两列的按钮不需要那个下限
+                                '& .MuiDataGrid-cell .MuiButton-root': { minWidth: 0, px: 0.75 },
+                            }),
                         }}
                     />
                     {/* 控制区 */}

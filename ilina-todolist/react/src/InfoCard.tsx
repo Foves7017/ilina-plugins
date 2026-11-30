@@ -12,9 +12,11 @@ type InfoCardProps = {
     showFinished: boolean
     /** 切换「显示已完成」 */
     onToggleShowFinished: (value: boolean) => void
+    /** 手机端：字号收一档 */
+    compact?: boolean
 }
 
-export function InfoCard({ sx, showFinished, onToggleShowFinished }: InfoCardProps) {
+export function InfoCard({ sx, showFinished, onToggleShowFinished, compact = false }: InfoCardProps) {
     return (
         <Card sx={sx}>
             <CardContent>
@@ -28,7 +30,7 @@ export function InfoCard({ sx, showFinished, onToggleShowFinished }: InfoCardPro
                         }
                         label="显示已完成"
                         />
-                    <Typography>正在建设中...</Typography>
+                    <Typography variant={compact ? 'body2' : 'body1'}>正在建设中...</Typography>
                 </Stack>
             </CardContent>
         </Card>
