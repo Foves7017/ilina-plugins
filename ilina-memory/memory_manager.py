@@ -1,4 +1,5 @@
 import threading
+from pathlib import Path
 from re import findall
 from time import time
 
@@ -47,7 +48,7 @@ class MemoryManager:
 
     def _root_template(self) -> str:
         try:
-            return (app_dir()/'plugins'/'memory'/'root_memory_temp.md').read_text('UTF8')
+            return (Path(__file__).parent/'root_memory_temp.md').read_text('UTF8')
         except FileNotFoundError:
             self.log.error('未找到根记忆模板，正在使用替代字符串')
             return '所有记忆的根'

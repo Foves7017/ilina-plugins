@@ -16,7 +16,7 @@ HISTORY_DIRNAME = 'memories_history'
 
 # 用户名会直接拼进文件路径，必须挡住 `../` 之类的穿越。
 # 与 ilina-v-auth-serve 的 USER_NAME_PATTERN 对齐：字母数字开头，可含 _ . -，1~64 字符。
-# ⚠️ plugins/list/index.py 里有同一个正则的副本，改这里记得两边同步。
+# ⚠️ plugins/ilina-todolist/index.py 里有同一个正则的副本，改这里记得两边同步。
 _USERNAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$')
 
 
