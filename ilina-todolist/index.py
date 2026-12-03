@@ -341,6 +341,22 @@ class Index(Plugin):
 
     # ══════════ HTTP 页面层（薄 wrapper：body 模型 → 调用上方方法） ══════════
 
+    def _project_payload(self, project: Project) -> dict:
+        """把内部 `Project` 摊成 HTTP 出口形状：`events` 由 dict 变成数组
+
+        ⚠️ 存储层 `Project.events` 是 `dict[UUID, Event]`（`_locate_event` / `pop` /
+        `remove_project` 的 `update()` / `list_projects` 的 dict 推导 / `move_event`
+        都依赖这个形状），**不要为迁就前端去改 datamodel**。
+        前端契约（`react/src/ApiModel/entity.ts`）里 `ProjectData.events` 是
+        `EventData[]`，所以只在出口这一层把它摊平；数组元素是事件自身的
+        `model_dump(mode='json')`，uuid 就在元素里，前端按元素 uuid 定位。
+        """
+        # exclude 掉 events 再单独摊：避免 model_dump 把 UUID 键的 dict 原样带出来
+        payload = project.model_dump(mode='json', exclude={'events'})
+        # 顺序沿用 dict 的插入顺序（= 事件加入项目的先后），前端要排序自己排
+        payload['events'] = [event.model_dump(mode='json') for event in project.events.values()]
+        return payload
+
     def page_index(self) -> bytes:
         return (Path(__file__).parent/'static'/'index.html').read_bytes()
 
@@ -355,21 +371,22 @@ class Index(Plugin):
         return self.list_all_events(include_finished)
 
     # --- 项目 ---
+    # 这 5 个是唯一返回 Project 的出口，统一过 _project_payload 把 events 摊成数组
 
-    def page_list_projects(self, include_finished: bool = False) -> list[Project]:
-        return self.list_projects(include_finished)
+    def page_list_projects(self, include_finished: bool = False) -> list[dict]:
+        return [self._project_payload(p) for p in self.list_projects(include_finished)]
 
-    def page_add_project(self, body: ProjectBody) -> Project:
-        return self.add_project(body.name)
+    def page_add_project(self, body: ProjectBody) -> dict:
+        return self._project_payload(self.add_project(body.name))
 
-    def page_get_project(self, uuid: UUID) -> Project:
-        return self.get_project(uuid)
+    def page_get_project(self, uuid: UUID) -> dict:
+        return self._project_payload(self.get_project(uuid))
 
-    def page_update_project(self, uuid: UUID, body: RenameProjectBody) -> Project:
-        return self.update_project(uuid, body.name)
+    def page_update_project(self, uuid: UUID, body: RenameProjectBody) -> dict:
+        return self._project_payload(self.update_project(uuid, body.name))
 
-    def page_remove_project(self, uuid: UUID) -> Project:
-        return self.remove_project(uuid)
+    def page_remove_project(self, uuid: UUID) -> dict:
+        return self._project_payload(self.remove_project(uuid))
 
     # --- 事件 ---
 

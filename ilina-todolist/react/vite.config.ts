@@ -1,9 +1,16 @@
+import { fileURLToPath, URL } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    // 路径别名：@/xxx → src/xxx（与 tsconfig.app.json 的 paths 必须同步）
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
   build: {
     // 产物直接落到插件自己的静态目录，由 loader 收集、server 挂到 /ilina-todolist/static/*
     outDir: '../static',

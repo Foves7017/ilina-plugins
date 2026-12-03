@@ -3,7 +3,7 @@ import { Card, CardContent, Typography, FormControlLabel, Switch, Stack, Button,
 import { useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import type { ProjectData } from "./DataModel"
+import type { ProjectData } from "@/ApiModel"
 
 type InfoCardProps = {
     /** 透传给 Card 的 sx（如 flex 布局） */

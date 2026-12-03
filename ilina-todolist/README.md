@@ -15,7 +15,7 @@
 ## 数据模型
 
 ```text
-Project   name · uuid · events: dict[UUID, Event]
+Project   name · uuid · events: dict[UUID, Event]        # 存储形状；HTTP 出口是数组，见「HTTP API」
 Event     name · uuid · is_finished · description
           subevents: list[SubEvent]
           create_time · pred_time: float|None · deadline: float|None    # UNIX 秒
@@ -81,6 +81,22 @@ SaveData  projects: list[Project] · independent_events: dict[UUID, Event]
 资源式路由：查 GET / 增 POST / 部分改 PATCH / 删 DELETE。
 GET 参数走 query；写操作 body 为 JSON（模型见 `http_body.py`）；定位参数走路径。
 返回值为操作后的对象（JSON）。
+
+> **2026-12-03 变更：`Project.events` 的响应形状由对象改为数组**
+>
+> 返回 `Project` 的 5 个接口——`GET /events/projects`、`POST /events/projects`、
+> `GET /events/project/{uuid}`、`PATCH /events/project/{uuid}`、`DELETE /events/project/{uuid}`——
+> 响应里的 `events` 现在是**数组**（原先是「uuid → 事件」的对象）。
+>
+> - 原因：与前端新建的类型契约 `react/src/ApiModel/entity.ts` 对齐（`ProjectData.events: EventData[]`）。
+> - 形状：`{"name": str, "uuid": str, "events": [ {事件完整对象，自带 uuid}, … ]}`；
+>   数组顺序 = 事件加入该项目的先后（dict 插入顺序），需要其它排序由前端自行处理。
+> - **存储层不变**：`datamodel.py` 的 `Project.events` 仍是 `dict[UUID, Event]`
+>   （`_locate_event`、`remove_project` 的事件搬迁、`move_event` 等都依赖它）；
+>   摊平只发生在 `index.py` 的 HTTP 出口（`_project_payload`）。
+> - **MCP 工具不变**：18 个 `todolist_*` 工具及其调用的业务方法返回值仍是 pydantic 对象 / 对象列表。
+> - 不受影响：`GET /events/list`、`GET /events/all`、`GET /events/event/{uuid}` 本来就返回事件（数组/对象）；
+>   `GET /events/quick` 的 `projects[]` 里是 `events_preview`/`total`，本来也不是 `Project`。
 
 | 方法 | 路径 | 对应工具 | 参数 |
 |---|---|---|---|
